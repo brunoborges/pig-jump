@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>🐐 Goat Band — Loop the Bleats!</title>
+<style>
+  :root {
+    --bg-top: #2b1055;
+    --bg-bottom: #7597de;
+    --panel: rgba(18, 14, 34, 0.72);
+    --accent: #ffcf4d;
+    --text: #f4f7ff;
+    --barry: #6be3ff;
+    --chip: #c79bff;
+    --gigi: #ff7ab6;
+    --screamer: #7CFC9E;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    background: linear-gradient(160deg, var(--bg-top), var(--bg-bottom));
+    color: var(--text);
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+  #app {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 16px 40px;
+  }
+  header { text-align: center; margin-bottom: 6px; }
+  h1 { margin: 0; font-size: clamp(26px, 6vw, 44px); letter-spacing: .02em; text-shadow: 0 4px 18px rgba(0,0,0,.4); }
+  .subtitle { margin: 6px 0 0; opacity: .85; font-size: clamp(13px, 3vw, 16px); }
+
+  .goats {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: clamp(12px, 2.4vw, 24px);
+    margin: 26px 0 22px;
+    width: 100%;
+    max-width: 1040px;
+  }
+  .goat {
+    position: relative;
+    width: clamp(140px, 21vw, 220px);
+    background: var(--panel);
+    border: 2px solid rgba(255,255,255,0.12);
+    border-radius: 22px;
+    padding: 20px 14px 16px;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+    transition: transform .12s ease, border-color .2s ease, box-shadow .2s ease;
+    backdrop-filter: blur(6px);
+  }
+  .goat:hover { transform: translateY(-3px); }
+  .goat.active { box-shadow: 0 0 0 2px var(--goat-color), 0 14px 40px -8px var(--goat-color); border-color: var(--goat-color); }
+  .goat.active::before {
+    content: "";
+    position: absolute; inset: -2px;
+    border-radius: 22px;
+    background: radial-gradient(circle at 50% 20%, var(--goat-color), transparent 70%);
+    opacity: .18;
+    pointer-events: none;
+  }
+
+  .face {
+    font-size: clamp(58px, 12vw, 96px);
+    line-height: 1;
+    display: inline-block;
+    transform-origin: 50% 90%;
+    transition: filter .2s ease;
+    filter: grayscale(.5) opacity(.65);
+  }
+  .goat.active .face { filter: none; }
+
+  .role {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--goat-color);
+    color: #16121f;
+    margin-bottom: 4px;
+    opacity: .8;
+  }
+  .goat h2 { margin: 8px 0 2px; font-size: clamp(16px, 3vw, 21px); }
+  .goat .desc { margin: 0; font-size: 12px; opacity: .75; min-height: 46px; }
+
+  .bubble {
+    position: absolute;
+    top: 6px; right: 8px;
+    background: var(--goat-color);
+    color: #16121f;
+    font-weight: 800;
+    font-size: 13px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    opacity: 0;
+    transform: scale(.6) translateY(6px);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .bubble.pop { animation: pop .28s ease; }
+  @keyframes pop {
+    0%   { opacity: 0; transform: scale(.6) translateY(6px); }
+    40%  { opacity: 1; transform: scale(1.08) translateY(-2px); }
+    100% { opacity: 0; transform: scale(1) translateY(-8px); }
+  }
+
+  .status {
+    margin-top: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    opacity: .55;
+  }
+  .goat.active .status { opacity: 1; color: var(--goat-color); }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 18px 26px;
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 18px;
+    padding: 16px 24px;
+    backdrop-filter: blur(6px);
+  }
+  .controls .group { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .controls label { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; opacity: .8; }
+  .controls output { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent); }
+  input[type="range"] { width: 150px; accent-color: var(--accent); cursor: pointer; }
+
+  .beat {
+    display: flex;
+    gap: 7px;
+    margin: 20px 0 4px;
+  }
+  .beat .dot {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.2);
+    transition: transform .05s ease, background .05s ease;
+  }
+  .beat .dot.on { background: var(--accent); transform: scale(1.5); }
+
+  .chordline { margin: 6px 0 0; font-size: 12px; letter-spacing: .18em; opacity: .6; font-weight: 700; }
+  .chordline b { color: var(--accent); }
+
+  .hint { margin-top: 14px; font-size: 12.5px; opacity: .65; text-align: center; max-width: 560px; }
+  footer { margin-top: auto; padding-top: 26px; font-size: 12px; opacity: .5; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🐐 Goat Band</h1>
+    <p class="subtitle">Four goats, one groove. Every loop is written in the same key over a <b>C · G · Am · F</b> progression, so any mix sounds like a song.</p>
+  </header>
+
+  <div class="beat" id="beat"></div>
+  <p class="chordline" id="chordline"></p>
+
+  <div class="goats" id="goats"></div>
+
+  <div class="controls">
+    <div class="group">
+      <label for="tempo">Tempo</label>
+      <input id="tempo" type="range" min="70" max="160" value="104" />
+      <output id="tempoOut">104 BPM</output>
+    </div>
+    <div class="group">
+      <label for="vol">Volume</label>
+      <input id="vol" type="range" min="0" max="100" value="80" />
+      <output id="volOut">80%</output>
+    </div>
+    <div class="group">
+      <label>&nbsp;</label>
+      <button id="stopAll" class="ghost" style="font:inherit;font-weight:800;color:var(--text);background:transparent;border:1px solid rgba(255,255,255,0.25);border-radius:12px;padding:10px 20px;cursor:pointer;">⏹ Stop all</button>
+    </div>
+  </div>
+
+  <p class="hint">Layer them up: <b>Barry</b> lays the bassline, <b>Chip</b> adds the chords, <b>Gigi</b> sings the melody, and <b>The Screamer</b> tops it with a yell — all in key. Keys <b>1–4</b> toggle goats, <b>Space</b> stops all.</p>
+
+  <footer>Made with the Web Audio API — no sound files, every bleat is synthesized live. 🐐</footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ---- Note helpers -------------------------------------------------------
+  const A4 = 440;
+  const SEMI = { C:0,"C#":1,Db:1,D:2,"D#":3,Eb:3,E:4,F:5,"F#":6,Gb:6,G:7,"G#":8,Ab:8,A:9,"A#":10,Bb:10,B:11 };
+  const freqCache = {};
+  function freq(note) {
+    if (freqCache[note]) return freqCache[note];
+    const m = note.match(/^([A-G][#b]?)(-?\d)$/);
+    const midi = (+m[2] + 1) * 12 + SEMI[m[1]];
+    return (freqCache[note] = A4 * Math.pow(2, (midi - 69) / 12));
+  }
+
+  // ---- Audio engine -------------------------------------------------------
+  let ac = null, master = null, delaySend = null;
+  let volume = 0.8;
+
+  function ensureAudio() {
+    if (ac) { if (ac.state === "suspended") ac.resume(); return; }
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+
+    const comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
+
+    master = ac.createGain();
+    master.gain.value = volume;
+    master.connect(comp).connect(ac.destination);
+
+    // Stereo-ish echo bus for melodic sparkle.
+    const delay = ac.createDelay(1.0);
+    delay.delayTime.value = 0.26;
+    const fb = ac.createGain(); fb.gain.value = 0.32;
+    const wet = ac.createGain(); wet.gain.value = 0.5;
+    delaySend = ac.createGain(); delaySend.gain.value = 1;
+    delaySend.connect(delay);
+    delay.connect(fb).connect(delay);
+    delay.connect(wet).connect(master);
+  }
+
+  let noiseBuf = null;
+  function getNoise() {
+    if (noiseBuf) return noiseBuf;
+    const len = 0.5 * ac.sampleRate;
+    noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return noiseBuf;
+  }
+
+  /**
+   * Synthesize one pitched goat bleat.
+   * The "goat" character comes from vibrato + a mild tremolo flutter, but the
+   * tremolo is kept shallow so the actual musical pitch reads clearly.
+   */
+  function bleat(time, f, o) {
+    const { dur, bend = 0.92, tremRate = 20, tremDepth = 0.3, gain = 0.5, wave = "sawtooth", send = 0, filterMul = 3 } = o;
+
+    const osc = ac.createOscillator();
+    osc.type = wave;
+    osc.frequency.setValueAtTime(f * 1.06, time);
+    osc.frequency.exponentialRampToValueAtTime(f, time + 0.04);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, f * bend), time + dur);
+
+    const vib = ac.createOscillator();
+    vib.frequency.value = 6;
+    const vibGain = ac.createGain();
+    vibGain.gain.value = f * 0.022;
+    vib.connect(vibGain).connect(osc.frequency);
+
+    // tremolo around (1 - tremDepth) .. 1
+    const amp = ac.createGain();
+    amp.gain.value = 1 - tremDepth;
+    const trem = ac.createOscillator();
+    trem.type = "sine";
+    trem.frequency.value = tremRate;
+    const tremG = ac.createGain();
+    tremG.gain.value = tremDepth;
+    trem.connect(tremG).connect(amp.gain);
+
+    const filt = ac.createBiquadFilter();
+    filt.type = "bandpass";
+    filt.frequency.value = Math.max(500, f * filterMul);
+    filt.Q.value = 2.2;
+
+    const nz = ac.createBufferSource();
+    nz.buffer = getNoise(); nz.loop = true;
+    const nzG = ac.createGain(); nzG.gain.value = gain * 0.08;
+    const nzF = ac.createBiquadFilter();
+    nzF.type = "bandpass"; nzF.frequency.value = f * 4; nzF.Q.value = 1.2;
+
+    const env = ac.createGain();
+    env.gain.setValueAtTime(0, time);
+    env.gain.linearRampToValueAtTime(gain, time + 0.015);
+    env.gain.setValueAtTime(gain, time + dur * 0.55);
+    env.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+    osc.connect(amp).connect(filt).connect(env).connect(master);
+    nz.connect(nzF).connect(nzG).connect(env);
+    if (send && delaySend) { const s = ac.createGain(); s.gain.value = send; env.connect(s).connect(delaySend); }
+
+    const stop = time + dur + 0.05;
+    [osc, vib, trem, nz].forEach(n => { n.start(time); n.stop(stop); });
+  }
+
+  // ---- Song: C major, progression C · G · Am · F (4 bars, 16 steps/bar) ---
+  const STEPS = 64;
+  const CHORD_NAMES = ["C", "G", "Am", "F"];
+  const empty = () => new Array(STEPS).fill(0);
+
+  // Barry — bassline (root / fifth bounce)
+  const bass = empty();
+  [["C2","G2"],["G1","D2"],["A1","E2"],["F1","C2"]].forEach(([r, f], b) => {
+    const o = b * 16;
+    bass[o] = r; bass[o + 4] = f; bass[o + 8] = r; bass[o + 10] = r; bass[o + 12] = f;
+  });
+
+  // Chip — offbeat chord stabs (ska/reggae upstroke)
+  const chords = empty();
+  [["C4","E4","G4"],["G3","B3","D4"],["A3","C4","E4"],["F3","A3","C4"]].forEach((triad, b) => {
+    const o = b * 16;
+    [2, 6, 10, 14].forEach(s => (chords[o + s] = triad));
+  });
+
+  // Gigi — the lead melody (all chord/scale tones so it never clashes)
+  const lead = empty();
+  const leadNotes = {
+    // bar 0 (C)
+    0:"E5", 4:"D5", 6:"C5", 8:"G4", 10:"C5", 12:"E5", 14:"D5",
+    // bar 1 (G)
+    16:"D5", 20:"B4", 22:"G4", 24:"B4", 26:"D5", 28:"G5",
+    // bar 2 (Am)
+    32:"C5", 36:"B4", 38:"A4", 40:"E4", 42:"A4", 44:"C5", 46:"E5",
+    // bar 3 (F) — busier turnaround
+    48:"A4", 50:"C5", 52:"F5", 54:"E5", 56:"C5", 58:"A4", 60:"G4", 62:"E4",
+  };
+  Object.entries(leadNotes).forEach(([s, n]) => (lead[+s] = n));
+
+  // The Screamer — a comedic yell that still lands on a chord tone
+  const scream = empty();
+  scream[0] = "C6";   // over C
+  scream[34] = "A5";  // over Am
+
+  const GOATS = [
+    {
+      id: "barry", name: "Barry", emoji: "🐐", color: "var(--barry)",
+      role: "Bass", label: "MAAAH", pattern: bass,
+      tone: { dur: 0.30, bend: 0.85, tremRate: 15, tremDepth: 0.35, gain: 0.85, wave: "sawtooth", filterMul: 2.2 },
+    },
+    {
+      id: "chip", name: "Chip", emoji: "🐐", color: "var(--chip)",
+      role: "Chords", label: "meh-meh", pattern: chords,
+      tone: { dur: 0.13, bend: 0.95, tremRate: 24, tremDepth: 0.25, gain: 0.22, wave: "square", filterMul: 3, send: 0.15 },
+    },
+    {
+      id: "gigi", name: "Gigi", emoji: "🐐", color: "var(--gigi)",
+      role: "Melody", label: "♪ mehh ♪", pattern: lead,
+      tone: { dur: 0.20, bend: 0.92, tremRate: 19, tremDepth: 0.3, gain: 0.4, wave: "sawtooth", filterMul: 3.4, send: 0.35 },
+    },
+    {
+      id: "screamer", name: "The Screamer", emoji: "🐐", color: "var(--screamer)",
+      role: "Wildcard", label: "AAAAH!", pattern: scream,
+      tone: { dur: 1.1, bend: 1.35, tremRate: 9, tremDepth: 0.45, gain: 0.55, wave: "sawtooth", filterMul: 3, send: 0.4 },
+    },
+  ];
+
+  // ---- Scheduler ----------------------------------------------------------
+  let bpm = 104, running = false, currentStep = 0, nextStepTime = 0, timer = null;
+  const LOOKAHEAD = 25, SCHEDULE_AHEAD = 0.12;
+  const visualQueue = [];
+  const stepDur = () => (60 / bpm) / 4;
+
+  function scheduleStep(step, time) {
+    GOATS.forEach((g, i) => {
+      if (!g.active) return;
+      const entry = g.pattern[step];
+      if (!entry) return;
+      const notes = Array.isArray(entry) ? entry : [entry];
+      notes.forEach(n => bleat(time, freq(n), g.tone));
+      visualQueue.push({ time, goatIndex: i });
+    });
+    visualQueue.push({ time, beatStep: step });
+  }
+
+  function scheduler() {
+    while (nextStepTime < ac.currentTime + SCHEDULE_AHEAD) {
+      scheduleStep(currentStep, nextStepTime);
+      nextStepTime += stepDur();
+      currentStep = (currentStep + 1) % STEPS;
+    }
+  }
+
+  const anyActive = () => GOATS.some(g => g.active);
+
+  function maybeRun() {
+    if (anyActive() && !running) {
+      running = true;
+      nextStepTime = ac.currentTime + 0.06;
+      currentStep = 0;
+      timer = setInterval(scheduler, LOOKAHEAD);
+    } else if (!anyActive() && running) {
+      stopClock();
+    }
+  }
+  function stopClock() { running = false; clearInterval(timer); timer = null; }
+
+  // ---- UI -----------------------------------------------------------------
+  const goatsEl = document.getElementById("goats");
+  const beatEl = document.getElementById("beat");
+  const chordlineEl = document.getElementById("chordline");
+  const els = [];
+
+  GOATS.forEach((g, i) => {
+    const card = document.createElement("div");
+    card.className = "goat";
+    card.style.setProperty("--goat-color", g.color);
+    card.innerHTML = `
+      <span class="bubble">${g.label}</span>
+      <span class="face">${g.emoji}</span>
+      <div><span class="role">${g.role}</span></div>
+      <h2>${g.name}</h2>
+      <p class="desc">${roleDesc(g.role)}</p>
+      <div class="status">Off</div>`;
+    card.addEventListener("click", () => toggleGoat(i));
+    goatsEl.appendChild(card);
+    els.push({ card, face: card.querySelector(".face"), bubble: card.querySelector(".bubble"), status: card.querySelector(".status") });
+  });
+
+  function roleDesc(role) {
+    return {
+      Bass: "Deep root-and-fifth bounce that anchors the groove.",
+      Chords: "Bright offbeat chord stabs — the harmonic glue.",
+      Melody: "The hummable lead line that ties it together.",
+      Wildcard: "The legendary screaming yell, on-key. Handle with care.",
+    }[role];
+  }
+
+  const beatDots = [];
+  for (let i = 0; i < 4; i++) { const d = document.createElement("div"); d.className = "dot"; beatEl.appendChild(d); beatDots.push(d); }
+
+  function renderChordline(bar) {
+    chordlineEl.innerHTML = CHORD_NAMES.map((c, i) => (i === bar ? `<b>${c}</b>` : c)).join(" &nbsp;·&nbsp; ");
+  }
+  renderChordline(-1);
+
+  function toggleGoat(i) {
+    ensureAudio();
+    const g = GOATS[i];
+    g.active = !g.active;
+    els[i].card.classList.toggle("active", g.active);
+    els[i].status.textContent = g.active ? "Looping" : "Off";
+    maybeRun();
+  }
+
+  function stopAll() {
+    GOATS.forEach((g, i) => { g.active = false; els[i].card.classList.remove("active"); els[i].status.textContent = "Off"; });
+    stopClock();
+    renderChordline(-1);
+  }
+
+  // ---- Visual sync --------------------------------------------------------
+  function popGoat(i) {
+    els[i].face.animate(
+      [{ transform: "translateY(0) scale(1)" }, { transform: "translateY(-14px) scale(1.14)" }, { transform: "translateY(0) scale(1)" }],
+      { duration: 240, easing: "ease-out" }
+    );
+    const b = els[i].bubble;
+    b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
+  }
+  function flashBeat(step) {
+    const beat = Math.floor((step % 16) / 4);
+    beatDots.forEach((d, i) => d.classList.toggle("on", i === beat));
+    renderChordline(Math.floor(step / 16));
+  }
+
+  function visualLoop() {
+    if (ac) {
+      const now = ac.currentTime;
+      for (let i = visualQueue.length - 1; i >= 0; i--) {
+        const ev = visualQueue[i];
+        if (ev.time <= now + 0.02) {
+          if (ev.goatIndex !== undefined) popGoat(ev.goatIndex);
+          if (ev.beatStep !== undefined) flashBeat(ev.beatStep);
+          visualQueue.splice(i, 1);
+        }
+      }
+      if (!running) beatDots.forEach(d => d.classList.remove("on"));
+    }
+    requestAnimationFrame(visualLoop);
+  }
+  requestAnimationFrame(visualLoop);
+
+  // ---- Controls -----------------------------------------------------------
+  const tempo = document.getElementById("tempo"), tempoOut = document.getElementById("tempoOut");
+  tempo.addEventListener("input", () => { bpm = +tempo.value; tempoOut.textContent = bpm + " BPM"; });
+
+  const vol = document.getElementById("vol"), volOut = document.getElementById("volOut");
+  vol.addEventListener("input", () => {
+    volume = +vol.value / 100; volOut.textContent = vol.value + "%";
+    if (master) master.gain.setTargetAtTime(volume, ac.currentTime, 0.02);
+  });
+
+  document.getElementById("stopAll").addEventListener("click", stopAll);
+  document.addEventListener("keydown", (e) => {
+    if (e.key >= "1" && e.key <= "4") toggleGoat(+e.key - 1);
+    else if (e.code === "Space") { e.preventDefault(); stopAll(); }
+  });
+})();
+</script>
+</body>
+</html>

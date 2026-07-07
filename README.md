@@ -1,16 +1,30 @@
-# 🐷 Pig Jump
+# 🕹️ Barnyard Arcade
 
-A tiny timing-based browser game. Help the pig leap wooden fences — nail the timing or crash.
+A collection of tiny, self-contained browser games. No build step, no dependencies. Open `index.html` for the game-picker dashboard, or open any game directly.
+
+## Games
+
+| Game | File | What it is |
+|------|------|------------|
+| 🐷 **Pig Jump** | `pig-jump.html` | A timing game: vault wooden fences with a single fixed jump arc. |
+| 🐐 **Goat Band** | `goat-band.html` | A layered music toy: toggle four goat loops (bass, chords, melody, yell) that stay in key over a shared chord progression. |
+| 🐐💥 **Goat Crash** | `goat-crash.html` | A 3D arcade game (Three.js): headbutt crates, chain combos, dodge bombs, beat the clock. |
 
 ## Play
 
-Open `index.html` in any modern browser (no build step, no dependencies):
+Open `index.html` in any modern browser and pick a game:
 
 ```
-open index.html          # macOS
-# or just double-click the file, or serve it:
+open index.html               # macOS
+# or serve the folder:
 python3 -m http.server 8000   # then visit http://localhost:8000
 ```
+
+---
+
+## 🐷 Pig Jump
+
+A tiny timing-based browser game. Help the pig leap wooden fences: nail the timing or crash.
 
 ## How it works
 

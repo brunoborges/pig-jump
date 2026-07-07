@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>🐐 Goat Crash — 3D Box Rampage</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; font-family: "Segoe UI", Arial, sans-serif; color: #f4f7ff; }
+  #c { display: block; width: 100vw; height: 100vh; }
+
+  .hud { position: fixed; top: 14px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+  .stat { background: rgba(11,16,32,0.42); padding: 8px 14px; border-radius: 12px; backdrop-filter: blur(4px); }
+  .stat small { display: block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+  .stat span { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .center { text-align: center; }
+  .right { text-align: right; }
+  #time.warn span { color: #ff6b6b; animation: pulse .5s infinite alternate; }
+  @keyframes pulse { to { opacity: .55; } }
+
+  /* combo popup */
+  #combo { text-align: center; transition: opacity .3s; }
+  #combo.dim { opacity: .35; }
+  #combo span { color: #ffcf4d; }
+  #combo.hot span { color: #ff7ab6; }
+
+  .toast { position: fixed; top: 33%; left: 50%; transform: translate(-50%,-50%); font-size: 44px; font-weight: 900; pointer-events: none; opacity: 0; text-shadow: 0 3px 14px rgba(0,0,0,.7); }
+  .toast.show { animation: toast 1s ease-out; }
+  @keyframes toast { 0%{opacity:0;transform:translate(-50%,-30%) scale(.6);} 25%{opacity:1;transform:translate(-50%,-50%) scale(1.1);} 100%{opacity:0;transform:translate(-50%,-70%) scale(1);} }
+
+  .dashbar { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); width: 220px; height: 12px; border-radius: 999px; background: rgba(255,255,255,0.14); overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+  .dashbar i { display: block; height: 100%; transform-origin: left; background: linear-gradient(90deg,#ffcf4d,#ff7ab6); transition: transform .08s linear; }
+  .dashlabel { position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; opacity: .8; }
+
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 30%, rgba(11,16,32,.4), rgba(11,16,32,.85)); z-index: 5; }
+  .overlay.hide { display: none; }
+  .card { width: min(94%, 500px); background: rgba(20,24,40,0.92); border: 1px solid rgba(255,255,255,.14); border-radius: 20px; padding: 26px 28px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+  .card h1 { margin: 0 0 6px; font-size: 32px; }
+  .card p { opacity: .88; line-height: 1.5; font-size: 14px; margin: 8px 0; }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; text-align: left; font-size: 13px; margin: 14px 0; }
+  .legend div { display: flex; align-items: center; gap: 8px; }
+  .sw { width: 16px; height: 16px; border-radius: 4px; flex: 0 0 auto; box-shadow: inset 0 0 0 1px rgba(0,0,0,.3); }
+  kbd { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); border-bottom-width: 2px; border-radius: 6px; padding: 2px 8px; font-family: inherit; font-size: 13px; }
+  button { margin-top: 16px; font: inherit; font-weight: 800; color: #16121f; background: #ffcf4d; border: none; border-radius: 12px; padding: 12px 28px; cursor: pointer; transition: transform .1s, filter .15s; }
+  button:hover { filter: brightness(1.06); } button:active { transform: scale(.96); }
+  .final { font-size: 46px; font-weight: 900; color: #ffcf4d; margin: 4px 0; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="hud">
+  <div class="stat"><small>Score</small><span id="score">0</span></div>
+  <div class="stat center" id="time"><small>Time</small><span>60</span></div>
+  <div class="stat right center" id="combo"><small>Combo</small><span>x1</span></div>
+</div>
+<div class="toast" id="toast"></div>
+<div class="dashlabel">Headbutt dash</div>
+<div class="dashbar"><i id="dash"></i></div>
+
+<div class="overlay" id="overlay">
+  <div class="card" id="card"></div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from "three";
+
+// ---------------------------------------------------------------- setup
+const canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fc7ff);
+scene.fog = new THREE.Fog(0x8fc7ff, 45, 90);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 200);
+
+const sun = new THREE.DirectionalLight(0xffffff, 2.1);
+sun.position.set(18, 30, 14); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+const s = 30;
+sun.shadow.camera.left = -s; sun.shadow.camera.right = s; sun.shadow.camera.top = s; sun.shadow.camera.bottom = -s;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 90;
+scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xbfe3ff, 0x4a6b3a, 0.9));
+
+// ---------------------------------------------------------------- arena
+const ARENA = 20;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(ARENA * 2, ARENA * 2), new THREE.MeshStandardMaterial({ color: 0x6fae54 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const grid = new THREE.GridHelper(ARENA * 2, 20, 0x4a7d38, 0x5a924a);
+grid.position.y = 0.01; grid.material.opacity = 0.35; grid.material.transparent = true; scene.add(grid);
+
+const fenceMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2b });
+function fence(x, z, w, d) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, d), fenceMat); m.position.set(x, 0.7, z); m.castShadow = m.receiveShadow = true; scene.add(m); }
+const Tk = 0.5, L = ARENA * 2 + Tk;
+fence(0, ARENA + Tk / 2, L, Tk); fence(0, -ARENA - Tk / 2, L, Tk); fence(ARENA + Tk / 2, 0, Tk, L); fence(-ARENA - Tk / 2, 0, Tk, L);
+
+// ---------------------------------------------------------------- goat
+function box(w, h, d, color) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color })); m.castShadow = m.receiveShadow = true; return m; }
+const goat = new THREE.Group();
+const FUR = 0xf2efe6, DARK = 0x3a3330;
+const body = box(1.4, 1.1, 2.3, FUR); body.position.y = 1.35; goat.add(body);
+const neck = box(0.85, 0.9, 0.7, FUR); neck.position.set(0, 1.9, 1.15); goat.add(neck);
+const head = box(0.9, 0.85, 1.0, FUR); head.position.set(0, 2.15, 1.75); goat.add(head);
+const snout = box(0.55, 0.5, 0.5, 0xe7dccb); snout.position.set(0, 1.95, 2.25); goat.add(snout);
+for (const sx of [-1, 1]) {
+  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.9, 8), new THREE.MeshStandardMaterial({ color: 0x2a2420 }));
+  horn.castShadow = true; horn.position.set(sx * 0.28, 2.75, 1.55); horn.rotation.x = -0.7; goat.add(horn);
+  const ear = box(0.28, 0.14, 0.5, 0xe0d6c6); ear.position.set(sx * 0.6, 2.25, 1.6); ear.rotation.z = sx * 0.3; goat.add(ear);
+  const eye = box(0.12, 0.14, 0.06, 0x1a1512); eye.position.set(sx * 0.28, 2.25, 2.24); goat.add(eye);
+}
+const beard = box(0.3, 0.4, 0.16, 0xe7dccb); beard.position.set(0, 1.6, 2.15); goat.add(beard);
+const legs = [];
+for (const [lx, lz] of [[-0.45, 0.8], [0.45, 0.8], [-0.45, -0.8], [0.45, -0.8]]) {
+  const leg = box(0.32, 1.1, 0.32, DARK); leg.geometry.translate(0, 0.55, 0); leg.position.set(lx, 0, lz); goat.add(leg); legs.push({ mesh: leg });
+}
+const tail = box(0.2, 0.5, 0.2, FUR); tail.position.set(0, 1.7, -1.25); tail.rotation.x = 0.6; goat.add(tail);
+scene.add(goat);
+const goatState = { x: 0, z: 0, h: 0, speed: 0, radius: 1.25 };
+
+// ---------------------------------------------------------------- crate types
+const crateTex = (() => {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 128; const g = cv.getContext("2d");
+  g.fillStyle = "#b9793b"; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = "#7c4a1e"; g.lineWidth = 8; g.strokeRect(4, 4, 120, 120); g.lineWidth = 6;
+  g.beginPath(); g.moveTo(6, 6); g.lineTo(122, 122); g.moveTo(122, 6); g.lineTo(6, 122); g.stroke();
+  g.strokeStyle = "#9c5f2a"; g.lineWidth = 3;
+  for (let i = 24; i < 128; i += 26) { g.beginPath(); g.moveTo(0, i); g.lineTo(128, i); g.stroke(); }
+  return new THREE.CanvasTexture(cv);
+})();
+
+const TYPES = {
+  normal:  { color: 0xb9793b, map: crateTex, value: 10,  metalness: 0,   roughness: 0.9, needsDash: false },
+  golden:  { color: 0xffd23f,               value: 80,  metalness: 0.7, roughness: 0.25, emissive: 0x6a4e00, needsDash: false },
+  armored: { color: 0x9aa4ad,               value: 35,  metalness: 0.85, roughness: 0.3, needsDash: true },
+  bomb:    { color: 0x26262e,               value: 0,   metalness: 0.3, roughness: 0.6, needsDash: false, bomb: true },
+};
+const mats = {};
+for (const [k, t] of Object.entries(TYPES)) mats[k] = new THREE.MeshStandardMaterial({ color: t.color, map: t.map || null, metalness: t.metalness, roughness: t.roughness, emissive: t.emissive || 0x000000 });
+
+let crates = [];
+const debris = [];
+function clearArr(arr) { arr.forEach(o => { scene.remove(o.mesh); }); arr.length = 0; }
+
+function pickType() {
+  const r = Math.random();
+  if (r < 0.10) return "golden";
+  if (r < 0.24) return "bomb";
+  if (r < 0.44) return "armored";
+  return "normal";
+}
+
+function addCrate(x, y, z, type) {
+  const t = TYPES[type];
+  const m = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), mats[type]);
+  m.position.set(x, y, z); m.rotation.y = Math.random() * 0.4; m.castShadow = m.receiveShadow = true;
+  if (t.bomb) {
+    const fuse = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), new THREE.MeshStandardMaterial({ color: 0xff3b3b, emissive: 0xff2200, emissiveIntensity: 1.4 }));
+    fuse.position.y = 0.72; m.add(fuse); m.userData.fuse = fuse;
+  }
+  scene.add(m);
+  crates.push({ mesh: m, type, value: t.value, needsDash: !!t.needsDash, bomb: !!t.bomb, smashed: false });
+}
+
+function spawnWave() {
+  clearArr(crates); clearArr(debris); crates = [];
+  const stacks = [[-10, -8], [9, 10], [12, -11], [-12, 9], [0, -13]];
+  stacks.forEach(([cx, cz]) => { for (let y = 0; y < 2; y++) for (let i = 0; i < 3; i++) addCrate(cx + (i - 1) * 1.15, 0.6 + y * 1.15, cz, pickType()); });
+  for (let i = 0; i < 14; i++) addCrate((Math.random() * 2 - 1) * 16, 0.6, (Math.random() * 2 - 1) * 16, pickType());
+}
+
+// ---------------------------------------------------------------- audio
+let ac = null;
+function initAudio() { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); }
+function noiseHit(dur, freq, gain) {
+  if (!ac) return; const t = ac.currentTime; const len = dur * ac.sampleRate; const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = ac.createBufferSource(); src.buffer = buf;
+  const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = freq;
+  const g = ac.createGain(); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(f).connect(g).connect(ac.destination); src.start(t); src.stop(t + dur + 0.02);
+}
+function tone(f0, f1, dur, gain, type = "sawtooth") {
+  if (!ac) return; const t = ac.currentTime; const osc = ac.createOscillator(); osc.type = type;
+  osc.frequency.setValueAtTime(f0, t); osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  osc.connect(g).connect(ac.destination); osc.start(t); osc.stop(t + dur + 0.02);
+}
+const smashSound = () => noiseHit(0.25, 1400, 0.5);
+const clankSound = () => { noiseHit(0.08, 5000, 0.25); tone(900, 1400, 0.1, 0.15, "square"); };
+const goldSound = () => { tone(660, 1320, 0.18, 0.25, "square"); setTimeout(() => tone(990, 1760, 0.2, 0.22, "square"), 90); };
+const bombSound = () => { noiseHit(0.5, 700, 0.7); tone(160, 40, 0.5, 0.5, "sawtooth"); };
+const baaSound = () => {
+  if (!ac) return; const t = ac.currentTime; const osc = ac.createOscillator(); osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(320, t); osc.frequency.exponentialRampToValueAtTime(180, t + 0.3);
+  const trem = ac.createOscillator(); trem.frequency.value = 22; const td = ac.createGain(); td.gain.value = 0.4;
+  const amp = ac.createGain(); amp.gain.value = 0.6; trem.connect(td).connect(amp.gain);
+  const g = ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.35, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+  osc.connect(amp).connect(g).connect(ac.destination); osc.start(t); trem.start(t); osc.stop(t + 0.36); trem.stop(t + 0.36);
+};
+
+// ---------------------------------------------------------------- game state
+let score = 0, timeLeft = 60, running = false, gameOver = false;
+let comboCount = 0, comboTimer = 0;
+const COMBO_WINDOW = 2.4, MAX_MULT = 15;
+let stunTimer = 0;
+let best = +(localStorage.getItem("goatCrashBest") || 0);
+
+const scoreEl = document.getElementById("score");
+const timeEl = document.getElementById("time");
+const timeSpan = timeEl.querySelector("span");
+const comboEl = document.getElementById("combo");
+const comboSpan = comboEl.querySelector("span");
+const dashEl = document.getElementById("dash");
+const toastEl = document.getElementById("toast");
+
+function currentMult() { return Math.max(1, Math.min(MAX_MULT, comboCount)); }
+function updateHUD() {
+  scoreEl.textContent = score;
+  timeSpan.textContent = Math.ceil(Math.max(0, timeLeft));
+  timeEl.classList.toggle("warn", timeLeft <= 10);
+  const m = currentMult();
+  comboSpan.textContent = "x" + m;
+  comboEl.classList.toggle("dim", comboCount === 0);
+  comboEl.classList.toggle("hot", m >= 5);
+}
+function showToast(txt, color) { toastEl.textContent = txt; toastEl.style.color = color || "#ffcf4d"; toastEl.classList.remove("show"); void toastEl.offsetWidth; toastEl.classList.add("show"); }
+
+function bumpCombo() { comboCount = Math.min(999, comboCount + 1); comboTimer = COMBO_WINDOW; }
+
+function debrisBurst(pos, mat, dirx, dirz, power, n) {
+  for (let i = 0; i < n; i++) {
+    const sz = 0.22 + Math.random() * 0.3;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sz, sz, sz), mat); m.position.copy(pos); m.castShadow = true; scene.add(m);
+    debris.push({ mesh: m, vx: dirx * power * (0.5 + Math.random()) + (Math.random() - 0.5) * 5, vy: 4 + Math.random() * 6, vz: dirz * power * (0.5 + Math.random()) + (Math.random() - 0.5) * 5, spin: new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14), life: 1.4 });
+  }
+}
+
+function smashCrate(c, dirx, dirz, power) {
+  if (c.smashed) return;
+  c.smashed = true;
+  const pos = c.mesh.position.clone();
+  scene.remove(c.mesh);
+
+  if (c.bomb) {
+    // Pure hazard: bombs only ever hurt you. No points, no area clear.
+    bombSound();
+    comboCount = 0; comboTimer = 0;          // wipes your streak
+    score = Math.max(0, score - 40);         // point penalty
+    timeLeft = Math.max(0, timeLeft - 3);     // burns 3 seconds
+    stunTimer = 0.6;                          // brief stun
+    showToast("💥 BOMB  -40  -3s", "#ff6b6b");
+    debrisBurst(pos, mats.bomb, dirx, dirz, power * 1.3, 10);
+    updateHUD();
+    return;
+  }
+
+  bumpCombo();
+  const mult = currentMult();
+  const pts = c.value * mult;
+  score += pts;
+  if (c.type === "golden") { goldSound(); showToast("★ GOLDEN +" + pts, "#ffd23f"); }
+  else { smashSound(); if (mult >= 4) showToast("x" + mult + "  +" + pts, mult >= 8 ? "#ff7ab6" : "#ffcf4d"); }
+  debrisBurst(pos, mats[c.type], dirx, dirz, power, 7);
+  chain(pos, dirx, dirz, power, 2.1);
+  updateHUD();
+}
+
+function chain(pos, dirx, dirz, power, radius) {
+  for (const other of crates) {
+    if (other.smashed) continue;
+    const dx = other.mesh.position.x - pos.x, dz = other.mesh.position.z - pos.z, dy = other.mesh.position.y - pos.y;
+    if (Math.hypot(dx, dz, dy) < radius) {
+      const d = Math.hypot(dx, dz) || 1;
+      smashCrate(other, dx / d, dz / d, power * 0.7);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- input
+const keys = {};
+addEventListener("keydown", e => {
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(e.key.toLowerCase())) e.preventDefault();
+  keys[e.key.toLowerCase()] = true;
+  if (e.key.toLowerCase() === "r" && running) startGame();
+});
+addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
+
+let dashTimer = 0, dashCooldown = 0;
+const DASH_TIME = 0.35, DASH_CD = 1.1;
+
+// ---------------------------------------------------------------- loop
+let last = performance.now(), _t0 = performance.now();
+const now2 = () => (performance.now() - _t0) / 1000;
+
+function tick(now) {
+  const dt = Math.min((now - last) / 1000, 0.05); last = now;
+  if (running) update(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+
+function update(dt) {
+  const g = goatState;
+
+  // timers
+  timeLeft -= dt;
+  if (timeLeft <= 0) { timeLeft = 0; endGame(); }
+  if (comboTimer > 0) { comboTimer -= dt; if (comboTimer <= 0) { comboCount = 0; } }
+  stunTimer = Math.max(0, stunTimer - dt);
+  const stunned = stunTimer > 0;
+
+  const turn = 2.6;
+  if (!stunned) {
+    if (keys["a"] || keys["arrowleft"]) g.h += turn * dt;
+    if (keys["d"] || keys["arrowright"]) g.h -= turn * dt;
+  }
+
+  dashCooldown = Math.max(0, dashCooldown - dt);
+  if (!stunned && (keys[" "]) && dashCooldown === 0 && dashTimer === 0) { dashTimer = DASH_TIME; dashCooldown = DASH_CD; baaSound(); }
+  if (dashTimer > 0) dashTimer = Math.max(0, dashTimer - dt);
+  const dashing = dashTimer > 0;
+  dashEl.style.transform = "scaleX(" + (dashCooldown === 0 ? 1 : (1 - dashCooldown / DASH_CD)) + ")";
+
+  const accel = 26, maxSpeed = dashing ? 26 : 11, friction = 9;
+  let input = 0;
+  if (!stunned) { if (keys["w"] || keys["arrowup"]) input += 1; if (keys["s"] || keys["arrowdown"]) input -= 0.6; }
+  if (input !== 0) g.speed += input * accel * dt;
+  else g.speed -= Math.sign(g.speed) * Math.min(Math.abs(g.speed), friction * dt);
+  g.speed = Math.max(-maxSpeed * 0.5, Math.min(maxSpeed, g.speed));
+
+  const fx = Math.sin(g.h), fz = Math.cos(g.h);
+  g.x += fx * g.speed * dt; g.z += fz * g.speed * dt;
+  const lim = ARENA - 1; g.x = Math.max(-lim, Math.min(lim, g.x)); g.z = Math.max(-lim, Math.min(lim, g.z));
+
+  goat.position.set(g.x, 0, g.z); goat.rotation.y = g.h;
+  const moving = Math.abs(g.speed) > 0.5;
+  body.rotation.x = stunned ? Math.sin(now2() * 40) * 0.12 : (dashing ? -0.18 : (moving ? Math.sin(now2() * 12) * 0.03 : 0));
+  head.rotation.x = dashing ? 0.35 : 0;
+  const swing = moving ? Math.sin(now2() * (dashing ? 20 : 11)) : 0;
+  legs.forEach((l, i) => { l.mesh.rotation.x = swing * (i % 2 ? 1 : -1) * (moving ? 0.7 : 0); });
+
+  // collisions
+  for (const c of crates) {
+    if (c.smashed) continue;
+    const dx = c.mesh.position.x - g.x, dz = c.mesh.position.z - g.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < g.radius + 0.75) {
+      const spd = Math.abs(g.speed);
+      const nx = dist > 0.001 ? dx / dist : fx, nz = dist > 0.001 ? dz / dist : fz;
+      if (c.needsDash && !dashing) {
+        if (spd > 2) { g.speed *= -0.35; clankSound(); }   // bounce off armor
+        continue;
+      }
+      if (spd > 2 || dashing) {
+        const power = 6 + spd * (dashing ? 1.4 : 0.8);
+        smashCrate(c, (nx + fx) * 0.5, (nz + fz) * 0.5, power);
+      }
+    }
+  }
+
+  // Respawn once no scorable crates remain (leftover bombs get cleared too).
+  if (crates.every(c => c.smashed || c.bomb)) spawnWave();
+
+  // fuse blink
+  for (const c of crates) if (!c.smashed && c.mesh.userData.fuse) c.mesh.userData.fuse.material.emissiveIntensity = 0.8 + Math.abs(Math.sin(now2() * 6)) * 1.2;
+
+  // debris
+  for (let i = debris.length - 1; i >= 0; i--) {
+    const p = debris[i]; p.vy -= 22 * dt;
+    p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
+    if (p.mesh.position.y < 0.15) { p.mesh.position.y = 0.15; p.vy *= -0.4; p.vx *= 0.7; p.vz *= 0.7; }
+    p.mesh.rotation.x += p.spin.x * dt; p.mesh.rotation.y += p.spin.y * dt; p.mesh.rotation.z += p.spin.z * dt;
+    p.life -= dt; if (p.life < 0.5) p.mesh.scale.setScalar(Math.max(0.01, p.life / 0.5));
+    if (p.life <= 0) { scene.remove(p.mesh); debris.splice(i, 1); }
+  }
+
+  // camera
+  const camDist = 11, camHeight = 6.5;
+  const desired = new THREE.Vector3(g.x - fx * camDist, camHeight, g.z - fz * camDist);
+  camera.position.lerp(desired, 1 - Math.pow(0.001, dt));
+  camera.lookAt(g.x + fx * 2, 1.6, g.z + fz * 2);
+}
+
+// ---------------------------------------------------------------- overlays
+const overlay = document.getElementById("overlay");
+const card = document.getElementById("card");
+
+function startScreen() {
+  card.innerHTML = `
+    <h1>🐐 Goat Crash</h1>
+    <p>Smash as many crates as you can before the clock runs out. Chain smashes to build a <b>combo multiplier</b> — bigger combos, way more points.</p>
+    <div class="legend">
+      <div><span class="sw" style="background:#b9793b"></span> Wooden — easy points</div>
+      <div><span class="sw" style="background:#ffd23f"></span> Golden — jackpot!</div>
+      <div><span class="sw" style="background:#9aa4ad"></span> Armored — needs a <b>dash</b></div>
+      <div><span class="sw" style="background:#26262e"></span> Bomb — avoid! −40, −3s, kills combo</div>
+    </div>
+    <p><kbd>W</kbd>/<kbd>S</kbd> move &nbsp; <kbd>A</kbd>/<kbd>D</kbd> turn &nbsp; <kbd>Space</kbd> dash &nbsp; <kbd>R</kbd> restart</p>
+    ${best ? `<p>Best: <b>${best}</b></p>` : ""}
+    <button id="start">Start rampage 🐐💥</button>`;
+  overlay.classList.remove("hide");
+  card.querySelector("#start").addEventListener("click", startGame);
+}
+
+function endGame() {
+  running = false; gameOver = true;
+  const isBest = score > best;
+  if (isBest) { best = score; localStorage.setItem("goatCrashBest", best); }
+  card.innerHTML = `
+    <h1>⏰ Time!</h1>
+    <div class="final">${score}</div>
+    <p>${isBest ? "🏆 New best score!" : "Best: <b>" + best + "</b>"}</p>
+    <p>Tip: line up crate stacks and chain them in one dash for huge multipliers — but a stray bomb in the chain wipes your combo.</p>
+    <button id="again">Go again 🐐💥</button>`;
+  overlay.classList.remove("hide");
+  card.querySelector("#again").addEventListener("click", startGame);
+}
+
+function startGame() {
+  initAudio();
+  score = 0; timeLeft = 60; comboCount = 0; comboTimer = 0; stunTimer = 0; dashTimer = 0; dashCooldown = 0;
+  goatState.x = goatState.z = goatState.h = goatState.speed = 0;
+  spawnWave(); updateHUD();
+  overlay.classList.add("hide");
+  running = true; gameOver = false; last = performance.now();
+}
+
+// ---------------------------------------------------------------- boot
+function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); }
+addEventListener("resize", resize); resize();
+spawnWave(); updateHUD(); startScreen();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
